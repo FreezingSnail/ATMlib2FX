@@ -56,11 +56,16 @@ void osc_setup(void)
 {
 	osc_reset();
 	/* PWM setup using timer 4 */
-	PLLFRQ = 0b01011010;    /* PINMUX:16MHz XTAL, PLLUSB:48MHz, PLLTM:1, PDIV:96MHz */
-	TCCR4A = 0b01000010;    /* PWM mode */
-	/* TCCR4B will be se to 0b00000001 for clock source/1, 96MHz/(OCR4C+1)/2 ~ 95703Hz */
-	TCCR4D = 0b00000001;    /* Dual Slope PWM (the /2 in the eqn. above is because of dual slope PWM) */
-	TCCR4E = 0b01000000;    /* Enhanced mode (bit 0 in OCR4C selects clock edge) */
+	PLLFRQ = 0b01011010;    /* PINMUX:16MHz XTAL, PLLUSB:48MHz, PLLTM:1, PDIV:96MHz (only used if a core enables the PLL) */
+	TCCR4A = 0b10000010;    /* non-inverting PWM on OC4A (fast PWM) */
+	/* TCCR4B is set to 0b00000001 when active: clkI/O, no prescale, so the
+	 * fast-PWM carrier is 16MHz/(OCR4C+1) = 31.25kHz. Dual-slope at 16MHz
+	 * would be 15.625kHz, which is audible on the speaker; the old 96MHz
+	 * math assumed the PLL, which the Arduboy NoUSB core never enables. */
+	TCCR4D = 0b00000000;    /* Single-slope (fast) PWM */
+	TCCR4E = 0b01000000;    /* Enhanced mode (compare LSB selects the clock edge) */
+	TCCR4C = 0b10000000;    /* /OC4A on PC6: push-pull drive across the two
+	                         * speaker pins doubles the piezo voltage swing */
 	TC4H   = OSC_HI(OSC_PWM_TOP);
 	OCR4C  = OSC_LO(OSC_PWM_TOP); /* Use 9-bits for counting (TOP=0x1FF) */
 
@@ -86,7 +91,7 @@ static void osc_setactive(const uint8_t active_flag)
 	if (active_flag) {
 		TC4H   = OSC_HI(OSC_DC_OFFSET);
 		OCR4A  = OSC_LO(OSC_DC_OFFSET);
-		TCCR4B = 0b00000001;    /* clock source/1, 96MHz/(OCR4C+1)/2 ~ 95703Hz */
+		TCCR4B = 0b00000001;    /* clock source/1: 16MHz/512 = 31.25kHz carrier */
 		TIMSK3 = 0b00000010;    /* interrupts on */
 	} else {
 		TIMSK3 = 0b00000000;    /* interrupts off */
